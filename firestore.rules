@@ -1,0 +1,267 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Master Gate: Parent user document must exist and belong to the caller
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+             get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // --- Validation Blueprints (Validation Synchronicity with firebase-blueprint.json) ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'calorieGoal', 'stepGoal', 'theme', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['uid', 'displayName', 'calorieGoal', 'stepGoal', 'theme', 'createdAt', 'updatedAt']) &&
+             isValidId(data.uid) &&
+             data.uid == request.auth.uid &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             data.calorieGoal is int && data.calorieGoal >= 100 && data.calorieGoal <= 10000 &&
+             data.stepGoal is int && data.stepGoal >= 500 && data.stepGoal <= 100000 &&
+             data.theme in ['light', 'dark'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidDailyLog(data, dateKey) {
+      return data.keys().hasAll(['ownerId', 'dateKey', 'planTitle', 'calories', 'steps', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['ownerId', 'dateKey', 'planTitle', 'calories', 'steps', 'createdAt', 'updatedAt']) &&
+             isValidId(data.ownerId) &&
+             data.ownerId == request.auth.uid &&
+             isValidDateKey(data.dateKey) &&
+             data.dateKey == dateKey &&
+             data.planTitle is string && data.planTitle.size() <= 80 &&
+             data.calories is int && data.calories >= 0 && data.calories <= 20000 &&
+             data.steps is int && data.steps >= 0 && data.steps <= 200000 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidWorkoutExercise(data) {
+      return data.keys().hasAll(['ownerId', 'dateKey', 'name', 'sets', 'reps', 'weightKg', 'completedSets', 'muscleGroup', 'order', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['ownerId', 'dateKey', 'name', 'sets', 'reps', 'weightKg', 'completedSets', 'muscleGroup', 'order', 'createdAt', 'updatedAt']) &&
+             isValidId(data.ownerId) &&
+             data.ownerId == request.auth.uid &&
+             isValidDateKey(data.dateKey) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.sets is int && data.sets >= 1 && data.sets <= 30 &&
+             data.reps is int && data.reps >= 1 && data.reps <= 500 &&
+             (data.weightKg is int || data.weightKg is float) && data.weightKg >= 0 && data.weightKg <= 1000 &&
+             data.completedSets is int && data.completedSets >= 0 && data.completedSets <= data.sets &&
+             data.muscleGroup is string && data.muscleGroup.size() <= 40 &&
+             data.order is int && data.order >= 0 && data.order <= 1000 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSvgLayerCard(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'prompt', 'svgContent', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['ownerId', 'title', 'prompt', 'svgContent', 'createdAt', 'updatedAt']) &&
+             isValidId(data.ownerId) &&
+             data.ownerId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.prompt is string && data.prompt.size() <= 600 &&
+             data.svgContent is string && data.svgContent.size() >= 1 && data.svgContent.size() <= 250000 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerified() &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+
+      allow update: if isValidUserProfile(incoming()) &&
+                       isVerified() &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       (
+                         // Action: Update fitness goals & profile name
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'calorieGoal', 'stepGoal', 'updatedAt']) ||
+                         // Action: Switch Light/Dark theme
+                         incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'updatedAt']) ||
+                         // Action: Update goals and theme together
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'calorieGoal', 'stepGoal', 'theme', 'updatedAt'])
+                       );
+
+      allow delete: if isVerified() && isOwner(userId) && isValidId(userId);
+
+      // --- Subcollection: /users/{userId}/dailyLogs/{dateKey} ---
+      match /dailyLogs/{dateKey} {
+        allow get: if isOwner(userId) &&
+                      isValidId(userId) &&
+                      isValidDateKey(dateKey) &&
+                      hasValidParentUser(userId);
+
+        allow list: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       resource.data.ownerId == request.auth.uid &&
+                       hasValidParentUser(userId);
+
+        allow create: if isVerified() &&
+                         isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidDateKey(dateKey) &&
+                         isValidDailyLog(incoming(), dateKey) &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time &&
+                         hasValidParentUser(userId);
+
+        allow update: if isValidDailyLog(incoming(), dateKey) &&
+                         isVerified() &&
+                         isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidDateKey(dateKey) &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().dateKey == existing().dateKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time &&
+                         (
+                           // Action: Update burned calories
+                           incoming().diff(existing()).affectedKeys().hasOnly(['calories', 'updatedAt']) ||
+                           // Action: Update steps
+                           incoming().diff(existing()).affectedKeys().hasOnly(['steps', 'updatedAt']) ||
+                           // Action: Update workout plan title
+                           incoming().diff(existing()).affectedKeys().hasOnly(['planTitle', 'updatedAt']) ||
+                           // Action: Sync full daily metrics
+                           incoming().diff(existing()).affectedKeys().hasOnly(['planTitle', 'calories', 'steps', 'updatedAt'])
+                         ) &&
+                         hasValidParentUser(userId);
+
+        allow delete: if isVerified() &&
+                         isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidDateKey(dateKey) &&
+                         hasValidParentUser(userId);
+      }
+
+      // --- Subcollection: /users/{userId}/exercises/{exerciseId} ---
+      match /exercises/{exerciseId} {
+        allow get: if isOwner(userId) &&
+                      isValidId(userId) &&
+                      isValidId(exerciseId) &&
+                      hasValidParentUser(userId);
+
+        allow list: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       resource.data.ownerId == request.auth.uid &&
+                       hasValidParentUser(userId);
+
+        allow create: if isVerified() &&
+                         isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(exerciseId) &&
+                         isValidWorkoutExercise(incoming()) &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time &&
+                         hasValidParentUser(userId);
+
+        allow update: if isValidWorkoutExercise(incoming()) &&
+                         isVerified() &&
+                         isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(exerciseId) &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time &&
+                         (
+                           // Action: Toggle/increment completed sets
+                           incoming().diff(existing()).affectedKeys().hasOnly(['completedSets', 'updatedAt']) ||
+                           // Action: Edit exercise plan details (name, sets, reps, load, muscle group, order)
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sets', 'reps', 'weightKg', 'completedSets', 'muscleGroup', 'order', 'dateKey', 'updatedAt'])
+                         ) &&
+                         hasValidParentUser(userId);
+
+        allow delete: if isVerified() &&
+                         isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(exerciseId) &&
+                         hasValidParentUser(userId);
+      }
+
+      // --- Subcollection: /users/{userId}/svgCards/{cardId} ---
+      match /svgCards/{cardId} {
+        allow get: if isOwner(userId) &&
+                      isValidId(userId) &&
+                      isValidId(cardId) &&
+                      hasValidParentUser(userId);
+
+        allow list: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       resource.data.ownerId == request.auth.uid &&
+                       hasValidParentUser(userId);
+
+        allow create: if isVerified() &&
+                         isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(cardId) &&
+                         isValidSvgLayerCard(incoming()) &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time &&
+                         hasValidParentUser(userId);
+
+        allow update: if isValidSvgLayerCard(incoming()) &&
+                         isVerified() &&
+                         isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(cardId) &&
+                         incoming().ownerId == existing().ownerId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time &&
+                         (
+                           // Action: Save edited SVG layers / title
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'svgContent', 'updatedAt'])
+                         ) &&
+                         hasValidParentUser(userId);
+
+        allow delete: if isVerified() &&
+                         isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(cardId) &&
+                         hasValidParentUser(userId);
+      }
+    }
+  }
+}

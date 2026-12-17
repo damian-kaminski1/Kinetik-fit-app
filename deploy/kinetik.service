@@ -1,0 +1,25 @@
+# Usługa systemd dla Ubuntu Server
+# Skopiuj do: /etc/systemd/system/kinetik.service
+# Dostosuj User oraz WorkingDirectory (np. /opt/kinetik)
+# Uruchom:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now kinetik
+
+[Unit]
+Description=Kinetik Fitness Web Application
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/kinetik
+Environment=NODE_ENV=production
+Environment=PORT=3000
+EnvironmentFile=/opt/kinetik/.env
+ExecStart=/usr/bin/node /opt/kinetik/dist/server.mjs
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

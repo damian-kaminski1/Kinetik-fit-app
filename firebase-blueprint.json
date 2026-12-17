@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile storing daily fitness targets and UI theme preference.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in profile.",
+          "maxLength": 100
+        },
+        "calorieGoal": {
+          "type": "integer",
+          "description": "Daily burned calories target in kcal (100 to 10000)."
+        },
+        "stepGoal": {
+          "type": "integer",
+          "description": "Daily steps target (500 to 100000)."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "Selected iOS appearance mode."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": ["uid", "displayName", "calorieGoal", "stepGoal", "theme", "createdAt", "updatedAt"]
+    },
+    "DailyLog": {
+      "title": "DailyLog",
+      "description": "Daily activity metrics (burned calories, steps, and workout plan title) keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO calendar date key YYYY-MM-DD.",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "planTitle": {
+          "type": "string",
+          "description": "Name of the day's workout split or focus.",
+          "maxLength": 80
+        },
+        "calories": {
+          "type": "integer",
+          "description": "Burned calories in kcal for the day (0 to 20000)."
+        },
+        "steps": {
+          "type": "integer",
+          "description": "Step count recorded for the day (0 to 200000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of log creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last log update."
+        }
+      },
+      "required": ["ownerId", "dateKey", "planTitle", "calories", "steps", "createdAt", "updatedAt"]
+    },
+    "WorkoutExercise": {
+      "title": "WorkoutExercise",
+      "description": "Single workout exercise entry with sets, reps, load, and completed set tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO calendar date key YYYY-MM-DD.",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Exercise name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "sets": {
+          "type": "integer",
+          "description": "Target number of sets (1 to 30)."
+        },
+        "reps": {
+          "type": "integer",
+          "description": "Target repetitions per set (1 to 500)."
+        },
+        "weightKg": {
+          "type": "number",
+          "description": "Working weight in kilograms (0 to 1000)."
+        },
+        "completedSets": {
+          "type": "integer",
+          "description": "Number of completed sets (0 to 30)."
+        },
+        "muscleGroup": {
+          "type": "string",
+          "description": "Target muscle category.",
+          "maxLength": 40
+        },
+        "order": {
+          "type": "integer",
+          "description": "Display sort order within the workout day."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "dateKey", "name", "sets", "reps", "weightKg", "completedSets", "muscleGroup", "order", "createdAt", "updatedAt"]
+    },
+    "SvgLayerCard": {
+      "title": "SvgLayerCard",
+      "description": "Editable layered SVG graphic card saved by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Card title.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "prompt": {
+          "type": "string",
+          "description": "Generation prompt or source label.",
+          "maxLength": 600
+        },
+        "svgContent": {
+          "type": "string",
+          "description": "Sanitized layered SVG markup.",
+          "minLength": 1,
+          "maxLength": 250000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "title", "prompt", "svgContent", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document with daily fitness goals and theme."
+    },
+    "/users/{userId}/dailyLogs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyLog" },
+      "description": "Owner-only daily burned calories, steps, and workout plan title."
+    },
+    "/users/{userId}/exercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/WorkoutExercise" },
+      "description": "Owner-only workout exercises with sets, reps, load, and progress."
+    },
+    "/users/{userId}/svgCards/{cardId}": {
+      "schema": { "$ref": "#/entities/SvgLayerCard" },
+      "description": "Owner-only saved editable SVG layer cards."
+    }
+  }
+}

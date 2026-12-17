@@ -1,0 +1,6 @@
+{
+  "name": "Kinetik",
+  "description": "Minimalistyczna aplikacja fitness w stylu iOS do planowania treningów, śledzenia kroków i spalonych kalorii ze statystykami, trenerem głosowym AI i studiem warstw SVG.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
